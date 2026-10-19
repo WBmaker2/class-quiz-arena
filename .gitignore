@@ -7,3 +7,6 @@ dist/
 *.secret.local
 .firebase/
 functions/lib/
+test-results/
+playwright-report/
+.DS_Store

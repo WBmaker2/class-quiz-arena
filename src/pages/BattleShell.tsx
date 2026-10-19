@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import BattleRoom from './BattleRoom';
+import { recordDailyProgress } from '../lib/dailyMissions';
 import { collection, doc, getDoc, setDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db } from '../lib/firebase';
@@ -35,6 +36,7 @@ export default function BattleShell({
   const [awardFailed, setAwardFailed] = useState(false);
   const [awardAttempt, setAwardAttempt] = useState(1);
   const [lastAwardAttempt, setLastAwardAttempt] = useState(0);
+  const missionRecorded = useRef(false);
 
   useEffect(() => {
     if (roomId) {
@@ -82,8 +84,19 @@ export default function BattleShell({
     setLastAwardAttempt(awardAttempt);
     setAwardFailed(false);
     const award = httpsCallable(getFunctions(), 'awardBattle');
-    void award({ roomId: roomId! }).catch(() => setAwardFailed(true));
-  }, [room, awardAttempt, lastAwardAttempt, ordered, roomId]);
+    void award({ roomId: roomId! })
+      .then(() => {
+        if (missionRecorded.current) return;
+        missionRecorded.current = true;
+        const mePlayer = room.players.find((player) => player.uid === me.uid);
+        recordDailyProgress({
+          battles: 1,
+          wins: room.winnerUid === me.uid ? 1 : 0,
+          correct: mePlayer?.score ?? 0,
+        });
+      })
+      .catch(() => setAwardFailed(true));
+  }, [room, awardAttempt, lastAwardAttempt, ordered, roomId, me.uid]);
 
   if (error) {
     return (

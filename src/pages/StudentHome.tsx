@@ -6,6 +6,9 @@ import AccountChip from '../components/AccountChip';
 import PrimaryButton from '../components/PrimaryButton';
 import Avatar, { type Animal } from '../components/Avatar';
 import ArenaCard from '../components/ArenaCard';
+import AchievementBadge from '../components/AchievementBadge';
+import { ACHIEVEMENTS, isAchievementEarned, statsFromProfile } from '../lib/achievements';
+import { loadDailyProgress, missionViews } from '../lib/dailyMissions';
 import type { Arena } from '../lib/arena';
 import { gradeLabel } from '../lib/arena';
 import { validateNickname } from '../lib/nickname';
@@ -104,10 +107,13 @@ export default function StudentHome({
   profileError?: string | null;
   onRetryProfile?: () => void;
 }) {
-  const [tab, setTab] = useState<'browse' | 'leaderboard' | 'record' | 'shop'>('browse');
+  const [tab, setTab] = useState<'browse' | 'leaderboard' | 'record' | 'shop' | 'achievements'>('browse');
   const [newName, setNewName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+
+  const stats = statsFromProfile(profile);
+  const missions = missionViews(loadDailyProgress());
 
   const saveName = () => {
     const err = validateNickname(newName);
@@ -140,6 +146,9 @@ export default function StudentHome({
           </button>
           <button type="button" onClick={() => setTab('shop')} aria-current={tab === 'shop' ? 'page' : undefined} className={tab === 'shop' ? 'tab-active' : undefined}>
             상점
+          </button>
+          <button type="button" onClick={() => setTab('achievements')} aria-current={tab === 'achievements' ? 'page' : undefined} className={tab === 'achievements' ? 'tab-active' : undefined}>
+            업적
           </button>
           <button type="button" onClick={() => setConfirmingLogout(true)}>
             로그아웃
@@ -326,6 +335,52 @@ export default function StudentHome({
               );
             })}
           </Card>
+        )}
+        {tab === 'achievements' && (
+          <>
+            <Card>
+              <p className="font-bold mb-2">오늘의 미션</p>
+              <p className="text-sm mb-3">대결을 마치면 오늘 기록이 쌓여요.</p>
+              {missions.map((mission) => (
+                <div key={mission.id} className="mb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-sm">{mission.title}</p>
+                    <p className="text-xs">{mission.done ? '완료!' : `${mission.current}/${mission.target}`}</p>
+                  </div>
+                  <p className="text-xs">{mission.description}</p>
+                  <div
+                    className="w-full rounded-full h-2 mt-1"
+                    style={{ background: '#E8ECF3' }}
+                    role="progressbar"
+                    aria-label={mission.title}
+                    aria-valuenow={Math.min(mission.current, mission.target)}
+                    aria-valuemin={0}
+                    aria-valuemax={mission.target}
+                  >
+                    <div
+                      className="h-2 rounded-full"
+                      style={{
+                        width: `${Math.min(100, Math.round((mission.current / mission.target) * 100))}%`,
+                        background: mission.done ? '#2F7D4F' : '#2545a0',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </Card>
+            <Card>
+              <p className="font-bold mb-2">업적</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {ACHIEVEMENTS.map((achievement) => (
+                  <AchievementBadge
+                    key={achievement.id}
+                    achievement={achievement}
+                    unlocked={isAchievementEarned(achievement, stats)}
+                  />
+                ))}
+              </div>
+            </Card>
+          </>
         )}
         {confirmingLogout && (
           <Modal title="로그아웃 확인" onClose={() => setConfirmingLogout(false)}>

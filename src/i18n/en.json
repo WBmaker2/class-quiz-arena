@@ -1,0 +1,38 @@
+{
+  "common": {
+    "appName": "Quiz Arena",
+    "retry": "Try again",
+    "close": "Close",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "loading": "Loading...",
+    "language": "Language",
+    "greeting": "Hello, {name}"
+  },
+  "login": {
+    "title": "Quiz Arena",
+    "description": "1:1 quiz battles with friends\nusing your teacher's questions!",
+    "start": "Start with Google",
+    "error": {
+      "popup_blocked": "The login window was blocked. Please allow popups and try again.",
+      "generic": "Login failed. Check your internet connection and try again."
+    }
+  },
+  "role": {
+    "title": "Welcome! Who are you?",
+    "starter": "You start as a frog",
+    "shopHint": "Collect stars to change your avatar in the shop",
+    "teacher": "Start as teacher",
+    "student": "Start as student"
+  },
+  "battle": {
+    "waiting": "Waiting for your opponent...",
+    "ready": "Yes! I'm ready!",
+    "timeUp": "Time is up. Moving to the next round.",
+    "autoWin": "Claim an automatic win?",
+    "victory": "Victory!",
+    "defeat": "So close - defeat",
+    "draw": "Draw!",
+    "offline": "You are offline. Try again when the connection returns."
+  }
+}

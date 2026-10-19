@@ -5,6 +5,8 @@ import RoleSelect, { type Role } from './pages/RoleSelect';
 import EmptyState from './components/EmptyState';
 import TeacherGate from './pages/TeacherGate';
 import RememberLogin from './components/RememberLogin';
+import OfflineBanner from './components/OfflineBanner';
+import SkipLink from './components/SkipLink';
 import type { Animal } from './components/Avatar';
 import { useArenas } from './hooks/useArenas';
 import { useAuth } from './hooks/useAuth';
@@ -37,7 +39,7 @@ function RouteLoading() {
   return <div className="min-h-screen grid place-items-center" role="status" aria-live="polite" aria-busy="true">화면을 불러오는 중...</div>;
 }
 
-export default function App() {
+function AppContent() {
   const [view, setView] = useState<View>('login');
   const [role, setRole] = useState<Role | null>(null);
   const [animal, setAnimal] = useState<Animal>('frog');
@@ -262,6 +264,18 @@ export default function App() {
         <EmptyState title="선생님 공간은 다음 단계에서 열려요" />
       </div>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <>
+      <SkipLink />
+      <OfflineBanner />
+      <main id="main-content" tabIndex={-1}>
+        <AppContent />
+      </main>
+    </>
   );
 }
 

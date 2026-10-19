@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Illust } from './illustrations';
 
 /** 교사·학생·은행이 함께 쓰는 그래픽 아레나 카드 (자체 스타일). */
-export default function ArenaCard({
+function ArenaCard({
   bg,
   emoji,
   illustId,
@@ -51,3 +51,5 @@ export default function ArenaCard({
     </div>
   );
 }
+
+export default memo(ArenaCard);

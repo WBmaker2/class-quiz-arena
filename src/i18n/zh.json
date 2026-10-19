@@ -1,0 +1,38 @@
+{
+  "common": {
+    "appName": "测验竞技场",
+    "retry": "重试",
+    "close": "关闭",
+    "cancel": "取消",
+    "confirm": "确认",
+    "loading": "加载中...",
+    "language": "语言",
+    "greeting": "你好，{name}"
+  },
+  "login": {
+    "title": "测验竞技场",
+    "description": "用老师出的题目\n和朋友进行1对1测验对决！",
+    "start": "使用Google账号开始",
+    "error": {
+      "popup_blocked": "登录窗口被拦截了。请允许弹窗后重试。",
+      "generic": "登录失败。请检查网络连接后重试。"
+    }
+  },
+  "role": {
+    "title": "欢迎！你是谁？",
+    "starter": "一开始是青蛙角色",
+    "shopHint": "收集星星后可以在商店更换",
+    "teacher": "以老师身份开始",
+    "student": "以学生身份开始"
+  },
+  "battle": {
+    "waiting": "正在等待对手准备...",
+    "ready": "是！我准备好了！",
+    "timeUp": "时间到了，进入下一轮。",
+    "autoWin": "要判定为自动胜利吗？",
+    "victory": "胜利！",
+    "defeat": "很遗憾，失败",
+    "draw": "平局！",
+    "offline": "网络已断开。连接恢复后可以重试。"
+  }
+}

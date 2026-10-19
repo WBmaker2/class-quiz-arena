@@ -328,3 +328,17 @@ button.illust-pick[aria-pressed="true"] {
     transition: none;
   }
 }
+
+/* 모바일 터치 영역 최소 44px (WCAG 2.5.5) */
+@media (max-width: 640px) {
+  button,
+  a,
+  [role="button"] {
+    min-height: 44px;
+  }
+}
+
+/* 본문 바로가기 대상은 포커스 테두리를 숨긴다 */
+#main-content:focus {
+  outline: none;
+}

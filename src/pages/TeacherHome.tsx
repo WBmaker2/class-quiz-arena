@@ -12,6 +12,9 @@ import TeacherClassroom from './TeacherClassroom';
 import TeacherNav, { type TeacherTab } from './TeacherNav';
 import AccountChip from '../components/AccountChip';
 import ArenaCard from '../components/ArenaCard';
+import CoverageChart from '../components/CoverageChart';
+import StudentReportView from '../components/StudentReport';
+import { generateStudentReports } from '../lib/reportGenerator';
 import type { CardStyle } from '../lib/arena';
 import { gradeLabel } from '../lib/arena';
 import type { NameReport } from '../hooks/useReports';
@@ -402,15 +405,32 @@ export default function TeacherHome({
                   </option>
                 ))}
               </select>
-              <p className="text-sm">
-                {coverageStandards.length}개 중 {coveredCount}개 출제
-              </p>
-              {coverageStandards.length === 0 && <p>이 학년·과목에는 등록된 기준이 없어요</p>}
+              <CoverageChart
+                grade={coverageGrade}
+                subject={effectiveCoverageSubject}
+                total={coverageStandards.length}
+                covered={coveredCount}
+              />
               {coverage.map((c) => (
                 <p key={c.code} style={{ background: c.covered ? '#DFF5DF' : '#F0F0F0' }}>
                   {c.code} {c.summary} — {c.covered ? '출제됨' : '안 됨'}
                 </p>
               ))}
+            </Card>
+            <Card>
+              <p className="font-bold mb-2">학생별 학습 리포트</p>
+              {students.length === 0 ? (
+                <EmptyState title="아직 등록된 학생이 없어요" />
+              ) : (
+                <div className="space-y-2">
+                  {generateStudentReports(
+                    students.map((student) => ({ uid: student.uid, nickname: student.nickname })),
+                    rounds,
+                  ).map((report) => (
+                    <StudentReportView key={report.studentId} report={report} />
+                  ))}
+                </div>
+              )}
             </Card>
           </>
         )}

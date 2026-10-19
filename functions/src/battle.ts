@@ -2,6 +2,7 @@ import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { answerReveal, countCorrectAnswers, countUserAnswers, isAnswerValid, isAutoWinEligible, isCorrect, isStoredQuestionValid, normalizeTimestamp, pickQuestionIds, questionToStored, recordFirstAnswer, toPublicQuestion, type BattleAnswer } from './battleLogic';
+import { enforceRateLimit } from './rateLimit';
 
 if (admin.apps.length === 0) admin.initializeApp();
 const db = admin.firestore();
@@ -105,7 +106,9 @@ export const getArenaReadiness = onCall(async (request) => {
 });
 
 export const matchBattle = onCall(async (request) => {
-  const uid = uidOf(request); const arenaId = request.data?.arenaId; const resumeRoomId = request.data?.resumeRoomId;
+  const uid = uidOf(request);
+  try { enforceRateLimit(uid, 'matchBattle'); } catch { throw new HttpsError('resource-exhausted', '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.'); }
+  const arenaId = request.data?.arenaId; const resumeRoomId = request.data?.resumeRoomId;
   if (typeof arenaId !== 'string') throw new HttpsError('invalid-argument', 'arenaId가 필요해요.');
   const classroomId = await userClass(uid);
   if (typeof resumeRoomId === 'string') {
@@ -248,7 +251,9 @@ async function progressRound(roomId: string, uid: string, answer?: BattleAnswer)
 }
 
 export const submitBattleAnswer = onCall(async (request) => {
-  const uid = uidOf(request); const roomId = request.data?.roomId; const answer = request.data?.answer;
+  const uid = uidOf(request);
+  try { enforceRateLimit(uid, 'submitBattleAnswer'); } catch { throw new HttpsError('resource-exhausted', '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.'); }
+  const roomId = request.data?.roomId; const answer = request.data?.answer;
   if (typeof roomId !== 'string' || (typeof answer !== 'number' && typeof answer !== 'string')) throw new HttpsError('invalid-argument', 'roomId와 답이 필요해요.');
   return progressRound(roomId, uid, answer);
 });
@@ -290,7 +295,9 @@ export const claimBattleWin = onCall(async (request) => {
 });
 
 export const awardBattle = onCall(async (request) => {
-  const uid = uidOf(request); const roomId = request.data?.roomId;
+  const uid = uidOf(request);
+  try { enforceRateLimit(uid, 'awardBattle'); } catch { throw new HttpsError('resource-exhausted', '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.'); }
+  const roomId = request.data?.roomId;
   if (typeof roomId !== 'string') throw new HttpsError('invalid-argument', 'roomId가 필요해요.');
   const roomRef = db.doc(`rooms/${roomId}`); const battleRef = db.doc(`battles/${roomId}_${uid}`); const userRef = db.doc(`users/${uid}`);
   return db.runTransaction(async (tx) => {
