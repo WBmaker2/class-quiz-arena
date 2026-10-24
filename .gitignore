@@ -10,3 +10,5 @@ functions/lib/
 test-results/
 playwright-report/
 .DS_Store
+
+.impeccable/review/

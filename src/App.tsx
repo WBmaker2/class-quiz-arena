@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import ClassJoin from './pages/ClassJoin';
-import LoginScreen from './pages/LoginScreen';
+import LandingPage, { type LandingError } from './pages/LandingPage';
 import RoleSelect, { type Role } from './pages/RoleSelect';
 import EmptyState from './components/EmptyState';
 import TeacherGate from './pages/TeacherGate';
@@ -44,7 +44,8 @@ function AppContent() {
   const [role, setRole] = useState<Role | null>(null);
   const [animal, setAnimal] = useState<Animal>('frog');
   const [pendingArena, setPendingArena] = useState<PendingArena | null>(null);
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<LandingError>(null);
+  const [loginPending, setLoginPending] = useState(false);
   const { classroomId, join, create, select } = useClassroom();
   const { user, loading, signInWithGoogle, signOut } = useAuth();
   const { profile: savedProfile } = useProfile(user?.uid ?? null);
@@ -72,24 +73,33 @@ function AppContent() {
   }, [user, savedProfile, view, select]);
 
   const startLogin = () => {
+    if (loginPending) return;
     setLoginError(null);
-    void Promise.resolve(signInWithGoogle()).then(() => setView('role')).catch((error: unknown) => {
-      const code = (error as { code?: string })?.code;
-      setLoginError(code === 'auth/popup-blocked' ? '로그인 창이 차단됐어요. 팝업을 허용하고 다시 눌러주세요.' : '로그인에 실패했어요. 인터넷 연결을 확인하고 다시 시도해주세요.');
-    });
+    setLoginPending(true);
+    void Promise.resolve(signInWithGoogle())
+      .then(() => setView('role'))
+      .catch((error: unknown) => {
+        const code = (error as { code?: string })?.code;
+        setLoginError(code === 'auth/popup-blocked' ? 'popupBlocked' : 'generic');
+      })
+      .finally(() => setLoginPending(false));
   };
 
   // 실제 환경에서만 미로그인 진입을 막는다. vitest의 MODE는 'test'이므로
   // 테스트 흐름은 Plan 1과 동일하게 통과한다.
   const effectivelySignedOut = !loading && user === null && import.meta.env.MODE !== 'test';
   if (view !== 'login' && effectivelySignedOut) {
-    return <LoginScreen onStart={startLogin} error={loginError} />;
+    return <LandingPage onStart={startLogin} error={loginError} pending={loginPending} />;
   }
   if (view === 'login') {
-    return <LoginScreen onStart={startLogin} error={loginError} />;
+    return <LandingPage onStart={startLogin} error={loginError} pending={loginPending} />;
   }
   if (loading) {
-    return <div className="min-h-screen grid place-items-center">불러오는 중...</div>;
+    return (
+      <Screen>
+        <div className="min-h-screen grid place-items-center">불러오는 중...</div>
+      </Screen>
+    );
   }
 
   if (previewClassroom && user) {
@@ -106,7 +116,7 @@ function AppContent() {
     };
     if (view === 'battle' && pendingArena) {
       return (
-        <>
+        <Screen>
           <RememberLogin />
           <Suspense fallback={<RouteLoading />}><BattleShell
             arenaId={pendingArena.arenaId}
@@ -118,11 +128,11 @@ function AppContent() {
             resumeRoomId={pendingArena.roomId}
             onExit={previewExit}
           /></Suspense>
-        </>
+        </Screen>
       );
     }
     return (
-      <>
+      <Screen>
         <RememberLogin />
         <Suspense fallback={<RouteLoading />}><StudentShell
           uid={user.uid}
@@ -138,62 +148,66 @@ function AppContent() {
             setView('login');
           }}
         /></Suspense>
-      </>
+      </Screen>
     );
   }
 
   if (view === 'role') {
     return (
-      <div className="min-h-screen grid place-items-center px-6 py-10">
-        <div className="w-full max-w-md">
-          <RoleSelect
-            onSelect={(r: Role, a: Animal) => {
-              setRole(r);
-              setAnimal(a);
-              setView('join');
-            }}
-          />
-          <RememberLogin />
+      <Screen>
+        <div className="min-h-screen grid place-items-center px-6 py-10">
+          <div className="w-full max-w-md">
+            <RoleSelect
+              onSelect={(r: Role, a: Animal) => {
+                setRole(r);
+                setAnimal(a);
+                setView('join');
+              }}
+            />
+            <RememberLogin />
+          </div>
         </div>
-      </div>
+      </Screen>
     );
   }
 
   if (view === 'join') {
     return (
-      <div className="min-h-screen grid place-items-center px-6 py-10">
-        <div className="w-full max-w-md">
-          {role === 'teacher' ? (
-            <TeacherGate
-              uid={user?.uid ?? 'local-test'}
-              displayName={user?.displayName ?? '선생님'}
-              animal={animal}
-              create={create}
-              onDone={(id) => {
-                void setDoc(doc(db, 'users', user?.uid ?? 'local-test'), { classroomId: id }, { merge: true });
-                select(id);
-                setView('teacher');
-              }}
-            />
-          ) : (
-            <ClassJoin
-              defaultNickname={user?.displayName ?? '학생'}
-              onJoin={async (code, nickname) => {
-                const joined = await join(code, user?.uid ?? 'local-test', { nickname, role: role ?? 'student', avatar: animal });
-                if (joined.ok) setView('student');
-                return joined;
-              }}
-            />
-          )}
-          <RememberLogin />
+      <Screen>
+        <div className="min-h-screen grid place-items-center px-6 py-10">
+          <div className="w-full max-w-md">
+            {role === 'teacher' ? (
+              <TeacherGate
+                uid={user?.uid ?? 'local-test'}
+                displayName={user?.displayName ?? '선생님'}
+                animal={animal}
+                create={create}
+                onDone={(id) => {
+                  void setDoc(doc(db, 'users', user?.uid ?? 'local-test'), { classroomId: id }, { merge: true });
+                  select(id);
+                  setView('teacher');
+                }}
+              />
+            ) : (
+              <ClassJoin
+                defaultNickname={user?.displayName ?? '학생'}
+                onJoin={async (code, nickname) => {
+                  const joined = await join(code, user?.uid ?? 'local-test', { nickname, role: role ?? 'student', avatar: animal });
+                  if (joined.ok) setView('student');
+                  return joined;
+                }}
+              />
+            )}
+            <RememberLogin />
+          </div>
         </div>
-      </div>
+      </Screen>
     );
   }
 
   if (view === 'student') {
     return (
-      <>
+      <Screen>
         <RememberLogin />
         <Suspense fallback={<RouteLoading />}><StudentShell
           uid={user?.uid ?? 'local-test'}
@@ -214,31 +228,33 @@ function AppContent() {
             setView('login');
           }}
         /></Suspense>
-      </>
+      </Screen>
     );
   }
 
   if (view === 'teacher') {
     return (
-      <Suspense fallback={<RouteLoading />}><TeacherShell
-        classroomId={classroomId}
-        userEmail={user?.email ?? null}
-        uid={user?.uid ?? 'local-test'}
-        displayName={user?.displayName ?? '선생님'}
-        photoURL={user?.photoURL ?? null}
-        animal={animal}
-        onSignOut={() => {
-          void signOut();
-          setView('login');
-        }}
-        onSelectClassroom={select}
-      /></Suspense>
+      <Screen>
+        <Suspense fallback={<RouteLoading />}><TeacherShell
+          classroomId={classroomId}
+          userEmail={user?.email ?? null}
+          uid={user?.uid ?? 'local-test'}
+          displayName={user?.displayName ?? '선생님'}
+          photoURL={user?.photoURL ?? null}
+          animal={animal}
+          onSignOut={() => {
+            void signOut();
+            setView('login');
+          }}
+          onSelectClassroom={select}
+        /></Suspense>
+      </Screen>
     );
   }
 
   if (view === 'battle' && pendingArena) {
     return (
-      <>
+      <Screen>
         <RememberLogin />
         <Suspense fallback={<RouteLoading />}><BattleShell
           arenaId={pendingArena.arenaId}
@@ -254,16 +270,26 @@ function AppContent() {
             setView('student');
           }}
         /></Suspense>
-      </>
+      </Screen>
     );
   }
 
   return (
-    <div className="min-h-screen grid place-items-center px-6 py-10">
-      <div className="w-full max-w-md">
-        <EmptyState title="선생님 공간은 다음 단계에서 열려요" />
+    <Screen>
+      <div className="min-h-screen grid place-items-center px-6 py-10">
+        <div className="w-full max-w-md">
+          <EmptyState title="선생님 공간은 다음 단계에서 열려요" />
+        </div>
       </div>
-    </div>
+    </Screen>
+  );
+}
+
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <main id="main-content" tabIndex={-1}>
+      {children}
+    </main>
   );
 }
 
@@ -272,9 +298,7 @@ export default function App() {
     <>
       <SkipLink />
       <OfflineBanner />
-      <main id="main-content" tabIndex={-1}>
-        <AppContent />
-      </main>
+      <AppContent />
     </>
   );
 }
