@@ -35,6 +35,15 @@ export interface PendingArena {
   roomId?: string | null;
 }
 
+function readPendingArena(): (PendingArena & { uid?: string }) | null {
+  try {
+    const saved = window.sessionStorage.getItem('quiz-arena-active-battle');
+    return saved ? JSON.parse(saved) as PendingArena & { uid?: string } : null;
+  } catch {
+    return null;
+  }
+}
+
 function RouteLoading() {
   return <div className="min-h-screen grid place-items-center" role="status" aria-live="polite" aria-busy="true">화면을 불러오는 중...</div>;
 }
@@ -52,29 +61,39 @@ function AppContent() {
   // 선생님의 학생 화면 미리보기 (?preview=학급ID, 새 탭). 로그인 후 바로 학생홈.
   const [previewClassroom] = useState(() => new URLSearchParams(window.location.search).get('preview'));
 
-  // 같은 구글 프로필로 저장된 로그인이 있으면 로그인 화면을 건너뛴다.
+  // 학생 화면 미리보기와 진행 중인 대결에서는 로그인 화면을 건너뛴다.
   useEffect(() => {
-    if (view === 'login' && user) setView('role');
-  }, [view, user]);
+    if (view !== 'login' || !user) return;
+    if (previewClassroom) {
+      setView('role');
+      return;
+    }
+    if (savedProfile?.role !== 'student' || !savedProfile.classroomId) return;
+    const pending = readPendingArena();
+    if (pending?.uid === user.uid && pending.arenaId && pending.me?.uid === user.uid && pending.classroomId === savedProfile.classroomId) {
+      setView('role');
+    }
+  }, [previewClassroom, savedProfile, view, user]);
 
   useEffect(() => {
     if (!user || !savedProfile?.classroomId || view !== 'role' || savedProfile.role !== 'student') return;
     select(savedProfile.classroomId);
-    try {
-      const saved = window.sessionStorage.getItem('quiz-arena-active-battle');
-      const pending = saved ? JSON.parse(saved) as PendingArena & { uid?: string } : null;
-      if (pending?.uid === user.uid && pending.arenaId && pending.me?.uid === user.uid && pending.classroomId === savedProfile.classroomId) {
-        setPendingArena(pending);
-        setView('battle');
-        return;
-      }
-    } catch { /* 손상된 복원 데이터는 버리고 학급 홈으로 이동 */ }
+    const pending = readPendingArena();
+    if (pending?.uid === user.uid && pending.arenaId && pending.me?.uid === user.uid && pending.classroomId === savedProfile.classroomId) {
+      setPendingArena(pending);
+      setView('battle');
+      return;
+    }
     setView('student');
   }, [user, savedProfile, view, select]);
 
   const startLogin = () => {
     if (loginPending) return;
     setLoginError(null);
+    if (user) {
+      setView('role');
+      return;
+    }
     setLoginPending(true);
     void Promise.resolve(signInWithGoogle())
       .then(() => setView('role'))

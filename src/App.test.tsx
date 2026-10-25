@@ -1,11 +1,10 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./hooks/useAuth', () => ({
-  useAuth: () => ({ user: null, loading: false, signInWithGoogle: vi.fn(), signOut: vi.fn(), remember: null, applyRemember: vi.fn() }),
-}));
+vi.mock('./hooks/useAuth', () => ({ useAuth: vi.fn() }));
 vi.mock('./hooks/useArenas', () => ({ useArenas: () => ({ arenas: [{ id: 'a1', title: '기초 덧셈 아레나', desc: '설명', subject: '수학', locked: false, classroomId: 'A1B2C3' }], loading: false }) }));
-vi.mock('./hooks/useProfile', () => ({ useProfile: () => ({ profile: { nickname: '일호', xp: 0, level: 1, streak: 0, winCount: 0, correctRate: 0 } }) }));
+vi.mock('./hooks/useProfile', () => ({ useProfile: vi.fn() }));
+vi.mock('./pages/BattleShell', () => ({ default: () => <div>복원된 대결방</div> }));
 vi.mock('firebase/functions', () => ({
   getFunctions: () => ({}),
   connectFunctionsEmulator: vi.fn(),
@@ -32,6 +31,23 @@ vi.mock('./hooks/useClassroom', async () => {
 });
 
 import App from './App';
+import { useAuth } from './hooks/useAuth';
+import { useProfile } from './hooks/useProfile';
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  vi.mocked(useAuth).mockReturnValue({
+    user: null,
+    loading: false,
+    signInWithGoogle: vi.fn(),
+    signOut: vi.fn(),
+    remember: null,
+    applyRemember: vi.fn(),
+  } as never);
+  vi.mocked(useProfile).mockReturnValue({
+    profile: { nickname: '일호', xp: 0, level: 1, streak: 0, winCount: 0, correctRate: 0 },
+  } as never);
+});
 
 describe('App', () => {
   it('shows login first', () => {
@@ -49,6 +65,68 @@ describe('App', () => {
   it('shows login when signed out', () => {
     render(<App />);
     expect(screen.getByText('선생님 문제로 친구와 1:1 퀴즈 대결!')).toBeTruthy();
+  });
+
+  it('keeps the landing page visible when a remembered user opens the app', () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'remembered-user', displayName: '기억된 사용자', email: null, photoURL: null },
+      loading: false,
+      signInWithGoogle: vi.fn(),
+      signOut: vi.fn(),
+      remember: true,
+      applyRemember: vi.fn(),
+    } as never);
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { level: 1, name: /우리 반 문제로/ })).toBeTruthy();
+    expect(screen.queryByText('반가워요! 누구신가요?')).toBeNull();
+  });
+
+  it('continues with a remembered account when the start action is clicked', async () => {
+    const signInWithGoogle = vi.fn();
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'remembered-user', displayName: '기억된 사용자', email: null, photoURL: null },
+      loading: false,
+      signInWithGoogle,
+      signOut: vi.fn(),
+      remember: true,
+      applyRemember: vi.fn(),
+    } as never);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Google 계정으로 시작하기' }));
+
+    expect(await screen.findByText('반가워요! 누구신가요?')).toBeTruthy();
+    expect(signInWithGoogle).not.toHaveBeenCalled();
+  });
+
+  it('restores an active battle for a remembered student', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { uid: 'remembered-user', displayName: '기억된 사용자', email: null, photoURL: null },
+      loading: false,
+      signInWithGoogle: vi.fn(),
+      signOut: vi.fn(),
+      remember: true,
+      applyRemember: vi.fn(),
+    } as never);
+    vi.mocked(useProfile).mockReturnValue({
+      profile: { nickname: '일호', role: 'student', classroomId: 'A1B2C3' },
+    } as never);
+    window.sessionStorage.setItem('quiz-arena-active-battle', JSON.stringify({
+      uid: 'remembered-user',
+      arenaId: 'a1',
+      classroomId: 'A1B2C3',
+      me: { uid: 'remembered-user', nickname: '일호', avatar: 'frog' },
+      reporterNickname: '일호',
+      myWins: 2,
+      myStreak: 1,
+      roomId: 'room1',
+    }));
+
+    render(<App />);
+
+    expect(await screen.findByText('복원된 대결방')).toBeTruthy();
   });
 
   it('creates a classroom as teacher instead of asking for a code', async () => {
