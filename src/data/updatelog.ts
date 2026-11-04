@@ -15,6 +15,12 @@ export interface UpdateLogEntry {
 /** 최신 날짜가 맨 앞에 온다. */
 export const UPDATELOG: UpdateLogEntry[] = [
   {
+    date: '2026-11-04',
+    items: [
+      '팝업 모달에서 내용을 스크롤해도 다시 위로 튀어 오르지 않아요.',
+    ],
+  },
+  {
     date: '2026-10-25',
     items: [
       '로그인 정보가 저장되어 있어도 첫 화면에서 랜딩페이지가 그대로 보여요. 이제 소개를 먼저 둘러본 뒤 시작 버튼을 눌러 로그인할 수 있어요.',
