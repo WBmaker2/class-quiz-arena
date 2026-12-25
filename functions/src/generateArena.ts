@@ -1,6 +1,8 @@
 import * as admin from 'firebase-admin';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { isMasterEmail } from './masterAdmin';
+
 import {
   AI_DAILY_LIMIT,
   authorizeArenaTeacher,
@@ -114,7 +116,7 @@ export const generateArena = onCall(
       authenticated: true,
       role: profileSnap.data()?.role,
       allowlisted,
-      master: email === 'ketarou85@gmail.com',
+      master: isMasterEmail(email),
       ownerUid: uid,
       uid,
       classroomId: profileSnap.data()?.classroomId,

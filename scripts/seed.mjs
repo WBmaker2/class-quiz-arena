@@ -64,9 +64,10 @@ await db.doc('users/student-demo-2').set({
   correctRate: 55,
 });
 
-await db.doc('teacherAllowlist/ketarou85@dc.es.kr').set({
-  email: 'ketarou85@dc.es.kr',
-  addedBy: 'ketarou85@gmail.com',
+const teacherEmail = process.env.SEED_TEACHER_EMAIL ?? 'teacher@example.com';
+await db.doc(`teacherAllowlist/${teacherEmail}`).set({
+  email: teacherEmail,
+  addedBy: 'seed',
   addedAt: admin.firestore.FieldValue.serverTimestamp(),
 });
 

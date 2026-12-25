@@ -7,11 +7,15 @@ service cloud.firestore {
   function myClassroom(classroomId) {
     return signedIn() && myUser().classroomId == classroomId;
   }
-  function masterEmail() { return 'ketarou85@gmail.com'; }
+  // 마스터 관리자 이메일(소문자)의 SHA-256 값. 주소를 저장소에 남기지 않으려고 값만 둔다.
+  function masterEmailHash() { return '53e4537aafeaab61d48bc4b9ab1e9f3a4bd6c9f816d58005e8383845cd2b627d'; }
   function tokenEmail() {
     return signedIn() && 'email' in request.auth.token ? request.auth.token.email : null;
   }
-  function isMaster() { return tokenEmail() == masterEmail(); }
+  function isMaster() {
+    return tokenEmail() != null
+      && hashing.sha256(tokenEmail().lower()).toHexString().lower() == masterEmailHash();
+  }
   function isAllowlisted() {
     return tokenEmail() != null
       && exists(/databases/(default)/documents/teacherAllowlist/$(tokenEmail()));

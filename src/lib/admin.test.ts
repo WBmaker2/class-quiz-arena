@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { MASTER_ADMIN_EMAIL, TEACHER_NOT_ALLOWLISTED, isMasterEmail } from './admin';
+import { sha256Hex } from './sha256';
+import { TEACHER_NOT_ALLOWLISTED, isMasterEmail } from './admin';
 
 describe('admin', () => {
   it('recognizes the master email', () => {
-    expect(isMasterEmail(MASTER_ADMIN_EMAIL)).toBe(true);
-    expect(isMasterEmail('ketarou85@dc.es.kr')).toBe(false);
+    const hash = sha256Hex('admin@example.com');
+    expect(isMasterEmail('admin@example.com', hash)).toBe(true);
+    expect(isMasterEmail('Admin@Example.com', hash)).toBe(true);
+    expect(isMasterEmail('teacher@example.com', hash)).toBe(false);
+    expect(isMasterEmail('teacher@example.com')).toBe(false);
     expect(isMasterEmail(null)).toBe(false);
     expect(isMasterEmail(undefined)).toBe(false);
   });
