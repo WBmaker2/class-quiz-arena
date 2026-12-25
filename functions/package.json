@@ -2,7 +2,7 @@
   "name": "arena-functions",
   "private": true,
   "version": "0.1.0",
-  "engines": { "node": "20" },
+  "engines": { "node": "24" },
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc"
