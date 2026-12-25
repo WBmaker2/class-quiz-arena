@@ -15,6 +15,12 @@ export interface UpdateLogEntry {
 /** 최신 날짜가 맨 앞에 온다. */
 export const UPDATELOG: UpdateLogEntry[] = [
   {
+    date: '2026-12-26',
+    items: [
+      '공개된 코드와 안내 글에 남아 있던 개인정보를 정리했어요. 화면과 사용 방법은 그대로예요.',
+    ],
+  },
+  {
     date: '2026-11-04',
     items: [
       '팝업 모달에서 내용을 스크롤해도 다시 위로 튀어 오르지 않아요.',
