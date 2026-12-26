@@ -10,6 +10,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
+import { clearPublicPcKeys } from '../lib/geminiKey';
 
 const REMEMBER_KEY = 'quiz-arena-remember';
 const CHOOSE_ACCOUNT_KEY = 'quiz-arena-choose-account';
@@ -66,6 +67,7 @@ export function useAuth() {
   };
 
   const signOut = async () => {
+    clearPublicPcKeys();
     try {
       window.sessionStorage.setItem(CHOOSE_ACCOUNT_KEY, '1');
     } catch {

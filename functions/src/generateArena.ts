@@ -1,11 +1,11 @@
-import * as admin from 'firebase-admin';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { isMasterEmail } from './masterAdmin';
+import { db } from './admin';
+import { requireTeacherGemini, toCallableError } from './byok';
+import { GEMINI_MODEL, callGeminiText, extractJsonArray } from './gemini';
 
 import {
   AI_DAILY_LIMIT,
-  authorizeArenaTeacher,
   kindMix,
   kstToday,
   nextUsage,
@@ -17,14 +17,6 @@ import {
   type UsageState,
 } from './validate';
 
-if (admin.apps.length === 0) admin.initializeApp();
-const db = admin.firestore();
-
-// gemini-2.0-flash는 2026-06-01에 종료됨. 공식 대체 모델을 쓴다.
-const GEMINI_MODEL = 'gemini-3.5-flash';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-// NOTE: deploy-time wiring — set GEMINI_API_KEY via Secret Manager / env config.
-
 /** Request shape Task 5's editor sends (all fields plain JSON). */
 export interface GenerateArenaRequest {
   grade: number;
@@ -32,6 +24,8 @@ export interface GenerateArenaRequest {
   standards: string[];
   count: number;
   topic?: string;
+  /** 선생님 본인의 Gemini API 키. 저장하지 않는다. */
+  apiKey: string;
 }
 
 /** Response: problems only. Nothing is persisted — the editor saves
@@ -58,43 +52,7 @@ function buildPrompt(input: GenerateArenaInput): string {
   ].join('\n');
 }
 
-function extractJsonArray(text: string): unknown {
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start === -1 || end === -1 || end <= start) {
-    throw new Error('Gemini response contained no JSON array');
-  }
-  return JSON.parse(text.slice(start, end + 1));
-}
-
-async function callGemini(prompt: string, apiKey: string): Promise<unknown> {
-  const res = await fetch(GEMINI_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`Gemini request failed with status ${res.status}`);
-  }
-  const body = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = body.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text ?? '')
-    .join('');
-  if (!text) throw new Error('Gemini response had no text');
-  return extractJsonArray(text);
-}
-
 export const generateArena = onCall(
-  // secrets 선언: 배포 시 Secret Manager 값이 GEMINI_API_KEY 환경변수로 주입된다.
-  // 에뮬레이터에서는 functions/.secret.local 파일로 같은 값을 넣는다.
-  { secrets: ['GEMINI_API_KEY'] },
   async (request): Promise<GenerateArenaResponse> => {
     const authed = requireAuth(request);
     if (!authed.ok) {
@@ -108,29 +66,12 @@ export const generateArena = onCall(
       throw new HttpsError('invalid-argument', parsed.error);
     }
 
-    const uid = request.auth!.uid;
-    const profileSnap = await db.doc(`users/${uid}`).get();
-    const email = typeof request.auth!.token.email === 'string' ? request.auth!.token.email : null;
-    const allowlisted = email ? (await db.doc(`teacherAllowlist/${email}`).get()).exists : false;
-    const authz = authorizeArenaTeacher({
-      authenticated: true,
-      role: profileSnap.data()?.role,
-      allowlisted,
-      master: isMasterEmail(email),
-      ownerUid: uid,
-      uid,
-      classroomId: profileSnap.data()?.classroomId,
-    });
-    if (!authz.ok) throw new HttpsError('permission-denied', authz.error);
-    const classroom = await db.doc(`classrooms/${authz.classroomId}`).get();
-    if (!classroom.exists || classroom.data()?.teacherId !== uid) {
-      throw new HttpsError('permission-denied', '이 학급의 담당 선생님만 문제를 만들 수 있어요.');
-    }
+    const { uid, apiKey } = await requireTeacherGemini(request);
 
     // 요금폭탄 방지: 교사 1명 하루 20회(KST 기준).
     // 실패한 호출은 횟수를 깎지 않는다: Gemini 성공 뒤에만 차감한다.
     const today = kstToday();
-    const usageRef = db.collection('aiUsage').doc(request.auth!.uid);
+    const usageRef = db.collection('aiUsage').doc(uid);
     const preSnap = await usageRef.get();
     const pre = preSnap.exists ? (preSnap.data() as UsageState) : null;
     if (!nextUsage(pre, today).allowed) {
@@ -138,22 +79,13 @@ export const generateArena = onCall(
       throw new HttpsError('resource-exhausted', '오늘 AI 만들기 20회를 다 썼어요. 내일 다시 해주세요.');
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      console.error('generateArena failed', { stage: 'config', error: 'GEMINI_API_KEY is not configured' });
-      throw new HttpsError(
-        'failed-precondition',
-        'GEMINI_API_KEY is not configured',
-      );
-    }
-
     let raw: unknown;
     try {
-      raw = await callGemini(buildPrompt(parsed.value), apiKey);
+      raw = extractJsonArray(await callGeminiText(buildPrompt(parsed.value), apiKey));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gemini call failed';
       console.error('generateArena failed', { stage: 'gemini', model: GEMINI_MODEL, error: message });
-      throw new HttpsError('internal', message);
+      throw toCallableError(err);
     }
 
     const problems = validateProblems(raw).slice(0, parsed.value.count);

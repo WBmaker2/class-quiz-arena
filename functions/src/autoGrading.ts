@@ -1,4 +1,5 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { requireTeacherGemini, toCallableError } from './byok';
 import { callGeminiText, extractJsonObject } from './gemini';
 import { enforceRateLimit } from './rateLimit';
 
@@ -25,8 +26,8 @@ function validateInput(data: unknown): EssayInput {
   };
 }
 
-/** 서술형 답안을 루브릭 기준으로 채점한다. 점수는 0~100. */
-export const gradeEssay = onCall({ secrets: ['GEMINI_API_KEY'] }, async (request) => {
+/** 서술형 답안을 루브릭 기준으로 채점한다. 점수는 0~100. 담당 선생님이 본인의 Gemini 키(apiKey)로만 부를 수 있다. */
+export const gradeEssay = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요해요.');
   try {
     enforceRateLimit(request.auth.uid, 'gradeEssay');
@@ -35,8 +36,7 @@ export const gradeEssay = onCall({ secrets: ['GEMINI_API_KEY'] }, async (request
   }
 
   const input = validateInput(request.data);
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpsError('failed-precondition', '자동 채점이 아직 준비되지 않았어요.');
+  const { apiKey } = await requireTeacherGemini(request);
 
   const prompt = [
     '초등학생 서술형 답안을 채점해 줘.',
@@ -46,7 +46,9 @@ export const gradeEssay = onCall({ secrets: ['GEMINI_API_KEY'] }, async (request
     '반드시 JSON만 출력해: {"score": 0-100 정수, "feedback": "학생에게 줄 2문장 이내 피드백"}',
   ].join('\n');
 
-  const text = await callGeminiText(prompt, apiKey);
+  const text = await callGeminiText(prompt, apiKey).catch((err) => {
+    throw toCallableError(err);
+  });
   const parsed = extractJsonObject(text) as { score?: unknown; feedback?: unknown };
   const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
   const feedback = typeof parsed.feedback === 'string' ? parsed.feedback.slice(0, 500) : '';

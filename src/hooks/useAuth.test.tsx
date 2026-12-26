@@ -35,6 +35,7 @@ vi.mock('firebase/auth', async (importOriginal) => {
 
 vi.mock('../lib/firebase', () => ({ auth: {} }));
 
+import { loadGeminiKey, saveGeminiKey, setPublicPc } from '../lib/geminiKey';
 import { useAuth } from './useAuth';
 
 describe('useAuth', () => {
@@ -65,6 +66,16 @@ describe('useAuth', () => {
       await result.current.signOut();
     });
     expect(signOutMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the public-PC Gemini key on sign-out', async () => {
+    setPublicPc('t1', true);
+    saveGeminiKey('t1', 'my-key');
+    const { result } = renderHook(() => useAuth());
+    await act(async () => {
+      await result.current.signOut();
+    });
+    expect(loadGeminiKey('t1')).toBe('');
   });
 
   it('saves the remember choice and applies persistence', async () => {

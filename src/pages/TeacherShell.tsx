@@ -106,6 +106,7 @@ export function TeacherShell({ classroomId, userEmail, uid, displayName, photoUR
         ) : (
           <Suspense fallback={<p role="status" aria-live="polite">문제 편집기를 불러오는 중...</p>}>
             <ArenaEditor
+              uid={uid}
               initial={
                 arena
                   ? {

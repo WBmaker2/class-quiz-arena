@@ -1,4 +1,5 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { requireTeacherGemini, toCallableError } from './byok';
 import { callGeminiText } from './gemini';
 import { enforceRateLimit } from './rateLimit';
 
@@ -28,9 +29,9 @@ function validateInput(data: unknown): TutorInput {
 
 /**
  * 학생의 오답을 짧고 친절하게 설명해 주는 AI 튜터.
- * Gemini 키가 없으면 앱이 망가지지 않도록 failed-precondition으로 알린다.
+ * 담당 선생님이 본인의 Gemini 키(apiKey)로만 부를 수 있다. 키가 없으면 failed-precondition으로 알린다.
  */
-export const aiTutor = onCall({ secrets: ['GEMINI_API_KEY'] }, async (request) => {
+export const aiTutor = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요해요.');
   try {
     enforceRateLimit(request.auth.uid, 'aiTutor');
@@ -39,8 +40,7 @@ export const aiTutor = onCall({ secrets: ['GEMINI_API_KEY'] }, async (request) =
   }
 
   const input = validateInput(request.data);
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpsError('failed-precondition', 'AI 튜터가 아직 준비되지 않았어요.');
+  const { apiKey } = await requireTeacherGemini(request);
 
   const prompt = [
     '초등학생에게 문제 풀이를 설명해 줘.',
@@ -54,6 +54,8 @@ export const aiTutor = onCall({ secrets: ['GEMINI_API_KEY'] }, async (request) =
     .filter(Boolean)
     .join('\n');
 
-  const explanation = await callGeminiText(prompt, apiKey);
+  const explanation = await callGeminiText(prompt, apiKey).catch((err) => {
+    throw toCallableError(err);
+  });
   return { explanation: explanation.trim().slice(0, 1000) };
 });

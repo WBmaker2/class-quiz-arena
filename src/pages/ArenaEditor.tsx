@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import Card from '../components/Card';
+import GeminiKeyField from '../components/GeminiKeyField';
 import { bandOfGrade, getStandards, subjectsOfGrade } from '../data/curriculum2022';
 import { ILLUSTS, Illust, illustsOf } from '../components/illustrations';
+import { loadGeminiKey } from '../lib/geminiKey';
 import type { CardStyle, ProblemKind } from '../lib/arena';
 import type { ArenaInput, EditableProblem } from '../hooks/useArenaAdmin';
 
@@ -25,6 +27,7 @@ interface GenerateArenaRequest {
   standards: string[];
   count: number;
   topic?: string;
+  apiKey: string;
 }
 
 interface GenerateArenaResponse {
@@ -61,7 +64,7 @@ function blankProblem(kind: ProblemKind = 'choice'): EditableProblem {
 
 /** 서버 에러 코드에 맞는 한 줄 안내. 원인은 콘솔에도 남겨 다음 진단에 쓴다. */
 export function friendlyAiError(err: unknown): string {
-  const code = typeof err === 'object' && err !== null ? String((err as { code?: unknown }).code ?? '') : '';
+  const code = typeof err === 'object' && err !== null ? String((err as { code?: unknown }).code ?? '').replace(/^functions\//, '') : '';
   const message = err instanceof Error ? err.message : '';
   if (code === 'resource-exhausted' || /20회/.test(message)) {
     return '오늘 AI 만들기 20회를 다 썼어요. 내일 다시 해주세요.';
@@ -71,6 +74,15 @@ export function friendlyAiError(err: unknown): string {
   }
   if (code === 'invalid-argument') {
     return '학년·과목·성취기준을 다시 확인하고 눌러주세요.';
+  }
+  if (code === 'failed-precondition') {
+    return 'Gemini API 키를 확인해주세요. 키가 맞는지 보고 다시 눌러주세요.';
+  }
+  if (code === 'unavailable') {
+    return '이 키의 Gemini 사용량을 다 썼거나 연결이 불안정해요. 잠시 후 다시 해주세요.';
+  }
+  if (code === 'permission-denied') {
+    return '등록된 담당 선생님만 AI로 문제를 만들 수 있어요.';
   }
   return 'AI 초안 만들기에 실패했어요. 직접 문제를 넣어주세요.';
 }
@@ -117,11 +129,13 @@ function normalizeDraft(p: GenerateArenaResponse['problems'][number]): EditableP
 }
 
 export default function ArenaEditor({
+  uid,
   initial,
   problems,
   onSave,
   onCancel,
 }: {
+  uid: string;
   initial: ArenaInput;
   problems: EditableProblem[];
   onSave: (input: ArenaInput, problems: EditableProblem[]) => void;
@@ -141,6 +155,7 @@ export default function ArenaEditor({
     initial.illustId ?? galleryOf(subjectsOfGrade(initial.grade ?? 3).includes(initial.subject) ? initial.subject : subjectsOfGrade(initial.grade ?? 3)[0])[0]?.id ?? 'math-plus',
   );
   const [items, setItems] = useState<EditableProblem[]>(problems);
+  const [apiKey, setApiKey] = useState(() => loadGeminiKey(uid));
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiInfo, setAiInfo] = useState<string | null>(null);
@@ -202,6 +217,7 @@ export default function ArenaEditor({
         subject,
         standards: selected,
         count: finalCount,
+        apiKey: apiKey.trim(),
         ...(topic.trim() ? { topic: topic.trim() } : {}),
       });
       const drafts = (res.data.problems ?? []).map(normalizeDraft);
@@ -217,6 +233,8 @@ export default function ArenaEditor({
       setAiBusy(false);
     }
   };
+
+  const canDraft = !aiBusy && selected.length > 0 && apiKey.trim().length > 0;
 
   const publish = () => {
     if (!canPublish) return;
@@ -318,7 +336,8 @@ export default function ArenaEditor({
         </div>
       </fieldset>
 
-      <button type="button" className={!aiBusy && selected.length > 0 ? 'btn-pulse' : undefined} onClick={() => void makeDraft()} disabled={aiBusy || selected.length === 0}>
+      <GeminiKeyField uid={uid} value={apiKey} onChange={setApiKey} />
+      <button type="button" className={canDraft ? 'btn-pulse' : undefined} onClick={() => void makeDraft()} disabled={!canDraft}>
         {aiBusy ? 'AI가 문제를 만드는 중...' : 'AI로 초안 만들기'}
       </button>
       {aiError && <p>{aiError}</p>}
